@@ -1,0 +1,39 @@
+name: GitHub Actions cost report by Skipbox
+description: Summarize runner minutes, cancellations, and peak concurrency by reading GitHub Actions run and job metadata.
+author: Skipbox
+branding:
+  icon: bar-chart-2
+  color: blue
+inputs:
+  days:
+    description: Look back this many days, from 1 to 90.
+    default: '30'
+  max-runs:
+    description: Maximum workflow runs to inspect, from 1 to 1000.
+    default: '100'
+  max-jobs-pages:
+    description: Maximum pages of jobs to request, from 1 to 2000.
+    default: '150'
+  demo:
+    description: Set to true to preview a sample report without calling the GitHub API.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Write the cost report to the job summary
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_PROMPT_DISABLED: '1'
+        REPORT_DAYS: ${{ inputs.days }}
+        REPORT_MAX_RUNS: ${{ inputs.max-runs }}
+        REPORT_MAX_PAGES: ${{ inputs.max-jobs-pages }}
+        REPORT_DEMO: ${{ inputs.demo }}
+      run: |
+        set -euo pipefail
+        case "$REPORT_DEMO" in
+          true) args=(--demo) ;;
+          false) args=(--repo "$GITHUB_REPOSITORY" --days "$REPORT_DAYS" --max-runs "$REPORT_MAX_RUNS" --max-jobs-pages "$REPORT_MAX_PAGES") ;;
+          *) echo "Set demo to true or false." >&2; exit 1 ;;
+        esac
+        python3 "$GITHUB_ACTION_PATH/gh-cost" "${args[@]}" --markdown >> "$GITHUB_STEP_SUMMARY"

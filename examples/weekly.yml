@@ -1,0 +1,17 @@
+name: Weekly CI cost report
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 8 * * 1'
+permissions:
+  actions: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: skipbox-dev/gh-cost@v1
+        with:
+          days: '7'
+          max-runs: '100'
+          max-jobs-pages: '150'
