@@ -21,6 +21,8 @@ The offline demo models a private repository with 720 runs in 30 days. Each star
 
 Run `gh cost --demo --included-minutes 3000` to reproduce the second row. These are synthetic data. The estimate assumes equal runtimes, a peak of four jobs, and jobs that fit 4 vCPU and 16 GB each.
 
+[Try the demo in the matrix calculator](https://skipbox.dev/guides/skipbox-pricing-matrix-jobs?ref=gh-cost-matrix&cpu=4&jobs=4&duration=12&target=12#calculator). Change **Target minutes** from 12 to 24 to compare monthly prices for running four jobs at once or two at a time. Allow extra time for startup and queues.
+
 ## Read your own workflows
 
 Sign in with `gh auth login` if needed. Run `gh cost` in a local checkout, or give it the repository name.
