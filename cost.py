@@ -335,7 +335,7 @@ def render(report, markdown=False):
             lines += [
                 "",
                 f"Skipbox {offer['plan']} · ${offer['monthly_usd']:,}/month · "
-                f"{offer['slots']:,} simultaneous 4-vCPU / 8-GB jobs. "
+                f"{offer['slots']:,} simultaneous 4-vCPU / 16-GB jobs. "
                 f"{result} (difference ${abs(diff):,.3f}).",
                 "",
                 "Assumes the same runtime and observed peak. Check memory, runner "

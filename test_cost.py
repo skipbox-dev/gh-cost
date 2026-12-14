@@ -37,6 +37,11 @@ def config():
 
 
 class CostTest(unittest.TestCase):
+    def test_plan_resources(self):
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(cost.main(["--demo", "--markdown"]), 0)
+        self.assertIn("4-vCPU / 16-GB", output.getvalue())
+
     def test_demo_is_offline(self):
         with (
             patch.object(cost, "gh", side_effect=AssertionError),

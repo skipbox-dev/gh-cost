@@ -19,7 +19,7 @@ The offline demo models a private repository with 720 runs in 30 days. Each star
 | 3,000 | 34,560 | $189.36 | $149/month |
 | 34,560 | 34,560 | $0 | $149/month |
 
-Run `gh cost --demo --included-minutes 3000` to reproduce the second row. These are synthetic data. The estimate assumes equal runtimes, a peak of four jobs, and jobs that fit 4 vCPU and 8 GB each.
+Run `gh cost --demo --included-minutes 3000` to reproduce the second row. These are synthetic data. The estimate assumes equal runtimes, a peak of four jobs, and jobs that fit 4 vCPU and 16 GB each.
 
 ## Read your own workflows
 
