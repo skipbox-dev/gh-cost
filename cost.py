@@ -9,13 +9,13 @@ import sys
 import unicodedata
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from typing import DefaultDict, Dict
 from urllib.parse import urlencode
 
 PRICE_MILLS = 6  # $0.006 per minute for standard x64 Linux (see README)
 REF = "gh-cost-action" if os.getenv("GITHUB_ACTIONS") == "true" else "gh-cost"
 PRICING = "https://skipbox.dev/pricing?ref=" + REF
 CHECK_BILL = "https://skipbox.dev/tools/github-actions-cost?ref=" + REF
+MATRIX = "https://skipbox.dev/guides/skipbox-pricing-matrix-jobs?ref=gh-cost-matrix"
 LABELS = {"ubuntu-latest", "ubuntu-22.04", "ubuntu-24.04", "ubuntu-26.04"}
 
 
@@ -154,6 +154,31 @@ def peak(events):
     return highest
 
 
+def active_capacity(events):
+    """Smallest concurrency covering 95% of active wall time, excluding idle gaps."""
+    seconds: defaultdict[int, int] = defaultdict(int)
+    active = last = 0
+    for when, delta in sorted(events):
+        if active and when > last:
+            seconds[active] += when - last
+        active += delta
+        last = when
+    total = sum(seconds.values())
+    remaining = total
+    for slots in sorted(seconds):
+        remaining -= seconds[slots]
+        if remaining * 20 <= total:
+            mix, monthly = plan(slots)
+            return {
+                "slots": slots,
+                "plan": mix,
+                "monthly_usd": monthly,
+                "active_seconds": total,
+                "above_seconds": remaining,
+            }
+    return None
+
+
 def plan(slots):
     # L fits 4 default jobs. Up to 3 S plans cost less than 1 L.
     # Two S plans cost $78 vs $79 for M when all jobs fit S.
@@ -178,8 +203,8 @@ def clean(text):
 
 def summary(rows, days, allowance):
     repo, visibility, found, scanned, partial, jobs = rows
-    workflows: DefaultDict[str, Dict[str, int]] = defaultdict(
-        lambda: dict(jobs=0, minutes=0, cancelled_minutes=0, priced_minutes=0)
+    workflows: defaultdict[str, dict[str, int]] = defaultdict(
+        lambda: {"jobs": 0, "minutes": 0, "cancelled_minutes": 0, "priced_minutes": 0}
     )
     events, linux = [], []
     skipped = priced = 0
@@ -233,12 +258,13 @@ def summary(rows, days, allowance):
         usd = max(totals["priced_minutes"] - allowance, 0) * PRICE_MILLS / 1000
         if not partial and days == 30 and not too_long:
             mix, monthly = plan(linux_peak)
-            offer = dict(
-                plan=mix,
-                monthly_usd=monthly,
-                slots=linux_peak,
-                difference_usd=round(usd - monthly, 3),
-            )
+            offer = {
+                "plan": mix,
+                "monthly_usd": monthly,
+                "slots": linux_peak,
+                "difference_usd": round(usd - monthly, 3),
+                "active_p95": active_capacity(linux),
+            }
     return dict(
         repository=repo,
         visibility=visibility,
@@ -276,17 +302,28 @@ def render(report, markdown=False):
     title = f"GitHub Actions · {r['repository']} ({r['visibility']}) · {r['days']} days"
     lines = [("## " if markdown else "") + title, ""]
     if r["partial"]:
-        lines += [
-            "Partial sample. Increase --max-runs or --max-jobs-pages for more coverage.",
-            "",
-        ]
+        found = r["runs_found"]
+        if found > 1000:
+            hint = "Over 1,000 runs. Shorten --days or use the billing report for the full period."
+        elif found > r["runs_scanned"]:
+            hint = (
+                f"Try --max-runs {found} --max-jobs-pages {min(2000, max(300, 2 * found))} "
+                "if your API budget allows, or shorten --days."
+            )
+        else:
+            hint = "Check job pagination and --max-jobs-pages, or shorten --days."
+        lines += ["Partial sample. " + hint, ""]
     lines += [
-        f"{r['runs_scanned']:,} of {r['runs_found']:,} completed runs scanned · "
-        f"{r['jobs']:,} timed jobs · {r['minutes']:,} rounded job minutes · "
-        f"{r['peak_jobs']:,} jobs running at peak",
+        (
+            f"{r['runs_scanned']:,} of {r['runs_found']:,} completed runs scanned · "
+            f"{r['jobs']:,} timed jobs · {r['minutes']:,} rounded job minutes · "
+            f"{r['peak_jobs']:,} jobs running at peak"
+        ),
         "",
-        f"Cancelled jobs used {r['cancelled_minutes']:,} minutes. "
-        f"Skipped or missing positive duration: {r['ignored_jobs']:,} jobs.",
+        (
+            f"Cancelled jobs used {r['cancelled_minutes']:,} minutes. "
+            f"Skipped or missing positive duration: {r['ignored_jobs']:,} jobs."
+        ),
         "",
     ]
     if r["workflows"]:
@@ -306,9 +343,11 @@ def render(report, markdown=False):
             "",
         ]
     lines += [
-        f"Standard GitHub-hosted Linux x64 · {r['priced_jobs']:,} jobs · "
-        f"{r['priced_minutes']:,} min · peak {r['priced_peak_jobs']:,}. "
-        f"Excluded from pricing: {r['excluded_jobs']:,} other or unknown jobs.",
+        (
+            f"Standard GitHub-hosted Linux x64 · {r['priced_jobs']:,} jobs · "
+            f"{r['priced_minutes']:,} min · peak {r['priced_peak_jobs']:,}. "
+            f"Excluded from pricing: {r['excluded_jobs']:,} other or unknown jobs."
+        ),
         "",
     ]
     if r["github_usd"] is None:
@@ -334,13 +373,38 @@ def render(report, markdown=False):
             )
             lines += [
                 "",
-                f"Skipbox {offer['plan']} · ${offer['monthly_usd']:,}/month · "
-                f"{offer['slots']:,} simultaneous 4-vCPU / 16-GB jobs. "
-                f"{result} (difference ${abs(diff):,.3f}).",
+                (
+                    f"Skipbox {offer['plan']} · ${offer['monthly_usd']:,}/month · "
+                    f"{offer['slots']:,} simultaneous 4-vCPU / 16-GB jobs. "
+                    f"{result} (difference ${abs(diff):,.3f})."
+                ),
                 "",
-                "Assumes the same runtime and observed peak. Check memory, runner "
-                "compatibility, and team-wide queues before moving a job.",
+                (
+                    "Assumes the same runtime and observed peak. Check memory, runner "
+                    "compatibility, and team-wide queues before moving a job."
+                ),
             ]
+            typical = offer.get("active_p95")
+            if typical and typical["slots"] < offer["slots"]:
+                lines += [
+                    "",
+                    (
+                        f"Lower capacity to test: {typical['plan']} · "
+                        f"${typical['monthly_usd']:,}/month. Standard Linux concurrency "
+                        f"exceeded {typical['slots']:,} for {typical['above_seconds']:,} "
+                        f"of {typical['active_seconds']:,} active seconds. "
+                        "Jobs could queue. This overlap does not predict wait time."
+                    ),
+                    f"Compare batch times with your own inputs: {MATRIX}#calculator",
+                ]
+            elif r.get("demo"):
+                lines += [
+                    "",
+                    (
+                        "Try the demo with a 24-minute target instead of 12: "
+                        f"{MATRIX}&cpu=4&jobs=4&duration=12&target=24#calculator"
+                    ),
+                ]
         elif r["over_six_hours"]:
             lines += ["", "A Linux job exceeds the Skipbox 6-hour limit."]
         else:

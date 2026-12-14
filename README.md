@@ -23,6 +23,14 @@ Run `gh cost --demo --included-minutes 3000` to reproduce the second row. These 
 
 [Try the demo in the matrix calculator](https://skipbox.dev/guides/skipbox-pricing-matrix-jobs?ref=gh-cost-matrix&cpu=4&jobs=4&duration=12&target=12#calculator). Change **Target minutes** from 12 to 24 to compare monthly prices for running four jobs at once or two at a time. Allow extra time for startup and queues.
 
+## What if the peak only lasts a few seconds?
+
+For a complete 30-day private or internal sample eligible for comparison, the CLI also checks the smallest number of slots that covers at least 95% of active time. When that number is below the peak, the report shows both prices and the number of seconds above the smaller capacity.
+
+For example, two standard Linux jobs overlap for 10 seconds out of 200 active seconds. Two slots cost $78 per month. One costs $39 and covers 190 of those seconds. A job may have to wait. The 10 seconds measure the original overlap. Actual wait times depend on job order and duration. Try one workflow and measure the time to your last required check.
+
+This calculation counts each second with at least one eligible job once, omits idle gaps, and treats simultaneous starts and finishes as a handoff. JSON includes the breakdown in `skipbox.active_p95`. Only the synthetic demo pre-fills the calculator. Links from real reports send no job counts, durations, or repository names.
+
 ## Read your own workflows
 
 Sign in with `gh auth login` if needed. Run `gh cost` in a local checkout, or give it the repository name.
